@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI Resume &amp; JD Match Analyzer</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -116,9 +117,43 @@
       <p id="status" role="status"></p>
     </form>
 
-    <section id="results" class="card results" hidden>
-      <h2>Your result</h2>
-      <div id="result-body"></div>
+    <!-- app.js fills this in with textContent only, never as HTML. -->
+    <section id="results" class="card results" aria-labelledby="results-title" hidden>
+      <div class="card-head">
+        <h2 id="results-title" tabindex="-1">Your result</h2>
+        <p id="result-track"></p>
+      </div>
+
+      <div class="score">
+        <p class="score-number"><span id="score-value"></span><span class="score-total">/100</span></p>
+        <p id="verdict" class="verdict"></p>
+      </div>
+      <div id="meter" class="meter" role="meter" aria-label="Match score" aria-valuemin="0" aria-valuemax="100">
+        <div id="meter-fill" class="meter-fill"></div>
+      </div>
+      <div class="meter-scale" aria-hidden="true"><span>0</span><span>45</span><span>75</span><span>100</span></div>
+      <p class="bands">0-44 Needs Upskilling, 45-74 Partial Match, 75-100 Strong Match</p>
+
+      <p id="result-summary" class="summary"></p>
+
+      <ul id="banner" class="banner" aria-label="Email and save status"></ul>
+
+      <h3 id="matched-title"></h3>
+      <ul id="matched" class="chips chips-matched" aria-labelledby="matched-title"></ul>
+
+      <h3 id="required-title"></h3>
+      <ul id="required" class="chips chips-required" aria-labelledby="required-title"></ul>
+
+      <h3 id="optional-title"></h3>
+      <ul id="optional" class="chips chips-optional" aria-labelledby="optional-title"></ul>
+
+      <h3>Strengths</h3>
+      <ul id="strengths" class="points"></ul>
+
+      <h3>Tips to improve</h3>
+      <ol id="tips" class="points"></ol>
+
+      <button id="again" type="button" class="btn-primary">Check another resume</button>
     </section>
 
     <footer class="footer">This is a learning tool. It does not promise a job or internship. To delete your data, email <a href="mailto:kaushiksahoo2003@gmail.com">kaushiksahoo2003@gmail.com</a>.</footer>

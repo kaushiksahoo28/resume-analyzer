@@ -10,35 +10,80 @@
     statusEl.classList.toggle("error", Boolean(isError));
   }
 
-  // Text only: AI output is never inserted as HTML.
-  function add(parent, tag, text) {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    parent.appendChild(el);
-    return el;
+  const byId = (id) => document.getElementById(id);
+
+  // Everything is added with textContent, so no text can ever run as HTML.
+  function fillList(id, items, emptyText) {
+    const list = byId(id);
+    list.textContent = "";
+    for (const text of items.length ? items : [emptyText]) {
+      const item = document.createElement("li");
+      item.textContent = text;
+      if (!items.length) item.className = "none";
+      list.appendChild(item);
+    }
   }
 
-  function showResult({ track, result, good_to_have: goodToHave }) {
-    const body = document.getElementById("result-body");
-    body.textContent = "";
-    add(body, "h3", `${result.match_score}/100 - ${result.verdict}`);
-    add(body, "p", track);
-    add(body, "p", result.summary);
-    const lists = [
-      ["Matched skills", result.matched_skills],
-      ["Missing required skills", result.missing_skills.filter((s) => !goodToHave.includes(s))],
-      ["Missing good-to-have skills", result.missing_skills.filter((s) => goodToHave.includes(s))],
-      ["Strengths", result.strengths],
-      ["Tips to improve", result.improvement_suggestions],
+  function fillChips(id, title, items, emptyText) {
+    byId(`${id}-title`).textContent = `${title} (${items.length})`;
+    fillList(id, items, emptyText);
+  }
+
+  function showBanner(reply) {
+    const messages = [
+      reply.email_sent === "Yes"
+        ? ["Email sent. Check your Spam folder if you do not see it."]
+        : ["Email not sent. We could not send it, but your full result is on this page.", true],
+      {
+        Yes: ["Result saved to our records."],
+        Unsure: ["Save not confirmed. Saving took too long, so this result may not have been saved.", true],
+      }[reply.saved] || ["Result not saved. We could not add it to our records.", true],
     ];
-    for (const [title, items] of lists) {
-      add(body, "h3", title);
-      const list = add(body, "ul", "");
-      for (const item of items.length ? items : ["None found"]) add(list, "li", item);
-    }
+    if (reply.note) messages.push([reply.note, true]);
+    fillList("banner", messages.map(([text]) => text));
+    messages.forEach(([, warn], index) => {
+      byId("banner").children[index].classList.toggle("warn", Boolean(warn));
+    });
+  }
+
+  function showResult(reply) {
+    const { result, good_to_have: goodToHave } = reply;
+    const score = result.match_score;
+    resultsEl.dataset.verdict = result.verdict;
+    byId("result-track").textContent = reply.track;
+    byId("score-value").textContent = score;
+    byId("verdict").textContent = result.verdict;
+    byId("result-summary").textContent = result.summary;
+
+    const meter = byId("meter");
+    meter.setAttribute("aria-valuenow", score);
+    meter.setAttribute("aria-valuetext", `${score} out of 100, ${result.verdict}`);
+    byId("meter-fill").style.width = `${score}%`;
+
+    showBanner(reply);
+    const missing = result.missing_skills;
+    fillChips("matched", "Matched skills", result.matched_skills, "No skills from this track were found.");
+    fillChips("required", "Missing required skills",
+      missing.filter((skill) => !goodToHave.includes(skill)), "None. Every required skill was found.");
+    fillChips("optional", "Missing good-to-have skills",
+      missing.filter((skill) => goodToHave.includes(skill)), "None. Every good-to-have skill was found.");
+    fillList("strengths", result.strengths, "No specific strengths were picked out this time.");
+    fillList("tips", result.improvement_suggestions, "No tips this time.");
+
+    form.hidden = true;
     resultsEl.hidden = false;
     resultsEl.scrollIntoView({ block: "start" });
+    byId("results-title").focus({ preventScroll: true });
   }
+
+  byId("again").addEventListener("click", () => {
+    form.reset(); // clears personal details and consent, in case the device is shared
+    setStatus("");
+    resultsEl.hidden = true;
+    form.hidden = false;
+    form.scrollIntoView({ block: "start" });
+    form.elements.full_name.focus({ preventScroll: true });
+  });
 
   // Returns a message if the file cannot be used, or "" if it is fine.
   // The server repeats these checks.
@@ -68,7 +113,6 @@
         setStatus(problem, true);
         return;
       }
-      resultsEl.hidden = true;
       setStatus("Analyzing your resume. This can take up to a minute...");
       stillWorking = setTimeout(() => {
         setStatus("Still working. The AI service is slower than usual, so please keep this page open...");
@@ -82,14 +126,7 @@
         if (field) field.focus();
         return;
       }
-      const emailNote = reply.email_sent === "Yes"
-        ? "The result was emailed to you. Check your Spam folder if you do not see it."
-        : "We could not send the email, but your full result is shown below.";
-      const saveNotes = {
-        No: "This result was not saved to our records.",
-        Unsure: "Saving took too long, so this result may not have been saved.",
-      };
-      setStatus(["Analysis complete.", emailNote, saveNotes[reply.saved], reply.note].filter(Boolean).join(" "));
+      setStatus("");
       showResult(reply);
     } catch (err) {
       console.error(err);
