@@ -8,7 +8,7 @@ reference/
 
 # Real candidate data stays off GitHub; only the labelled test workbook is shared
 *.xlsx
-!sample_applicants.xlsx
+!/sample_applicants.xlsx
 
 # Local files
 .venv/

@@ -60,8 +60,7 @@ class FakeGemini:
         self.waits = []
         self.models = self
 
-    def __call__(self, **kwargs):
-        self.client_args = kwargs
+    def __call__(self, **_kwargs):
         return self
 
     def __enter__(self):
