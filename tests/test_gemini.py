@@ -82,10 +82,15 @@ def test_model_and_json_mode(client, form, gemini, monkeypatch):
     (0, "Needs Upskilling"), (44, "Needs Upskilling"), (45, "Partial Match"),
     (74, "Partial Match"), (75, "Strong Match"), (100, "Strong Match"),
 ])
-def test_verdict_comes_from_the_score(client, form, gemini, score, verdict):
-    wrong = "Needs Upskilling" if verdict == "Strong Match" else "Strong Match"
-    gemini.replies = [reply(match_score=score, verdict=wrong)]
-    assert post(client, form).json()["result"]["verdict"] == verdict
+def test_verdict_bands(score, verdict):
+    assert app_module.verdict_for(score) == verdict
+
+
+def test_verdict_from_gemini_is_ignored(client, form, gemini):
+    gemini.replies = [reply(match_score=100, verdict="Strong Match")]
+    result = post(client, form).json()["result"]
+    assert result["match_score"] < 45
+    assert result["verdict"] == "Needs Upskilling"
 
 
 BAD_REPLIES = [
@@ -111,9 +116,10 @@ def test_two_invalid_replies_give_a_friendly_message(client, form, gemini):
     assert len(gemini.calls) == 2
 
 
-def test_lists_are_cleaned(gemini):
-    gemini.replies = [reply(matched_skills=[" Excel ", "", "Excel", "Power\n BI"])]
-    assert app_module.analyze_resume("text", "fde")["matched_skills"] == ["Excel", "Power BI"]
+def test_lists_are_cleaned():
+    analysis = app_module.Analysis.model_validate_json(
+        reply(strengths=[" Clear ", "", "Clear", "Good\n work"]))
+    assert analysis.strengths == ["Clear", "Good work"]
 
 
 # --- Failures -------------------------------------------------------------------

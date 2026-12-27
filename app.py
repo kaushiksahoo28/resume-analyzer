@@ -58,6 +58,14 @@ Required skills:
 - AI Full Stack: prompt engineering, Gemini API
 
 Good to have: HTML/CSS/JS, FastAPI/Flask, Kaggle/GitHub""",
+        # Grouped by the JD's own "Required skills" headings.
+        "required": {
+            "Excel": ["Excel"],
+            "SQL and Power BI": ["SQL", "Power BI", "DAX"],
+            "Python": ["Python", "Pandas", "NumPy"],
+            "AI Full Stack": ["Prompt engineering", "Gemini API"],
+        },
+        "good_to_have": ["HTML", "CSS", "JavaScript", "FastAPI/Flask", "Kaggle/GitHub"],
     },
     "fde": {
         "title": "Forward Deployed Engineer (FDE) Intern",
@@ -80,8 +88,62 @@ Required skills:
 - Web and Ops: HTML/CSS/JS, Git, env secrets, cloud deployment
 
 Good to have: Docker, automation, communication""",
+        "required": {
+            "Python and APIs": ["Python", "FastAPI/Flask", "REST APIs", "JSON"],
+            "Data and SQL": ["SQL", "Data pipelines", "Excel automation"],
+            "Applied AI": ["LLM APIs", "Prompt engineering", "AI evaluation"],
+            "Web and Ops": ["HTML", "CSS", "JavaScript", "Git", "Environment secrets",
+                            "Cloud deployment"],
+        },
+        "good_to_have": ["Docker", "Automation", "Communication"],
     },
 }
+
+# What counts as evidence of each checklist skill in the resume text.
+# (?-i:...) marks words that are only a skill when capitalised, such as REST.
+SKILL_EVIDENCE = {
+    "Excel": r"(?<!\bi )(?<!\bto )\bexcel\b(?!\s+(?:at|in|as)\b)",
+    "SQL": r"(?<!no-)(?<!no )\b(?:sql|mysql|mssql|postgres(?:ql)?|sqlite|mariadb)\b",
+    "Power BI": r"\bpower[\s-]?bi\b",
+    "DAX": r"\bdax\b",
+    "Python": r"\bpython[\d.]*\b",
+    "Pandas": r"\bpandas\b",
+    "NumPy": r"\bnumpy\b",
+    "Prompt engineering": r"\bprompt(?:s|ing)\b|\bprompt[\s-]+(?:engineer|design|writing|template|tuning)",
+    "Gemini API": r"\bgemini\b",
+    "HTML": r"\bhtml5?\b",
+    "CSS": r"\b(?:css3?|scss|sass|tailwind(?:css)?|bootstrap)\b",
+    "JavaScript": r"\b(?:javascript|js|typescript|es6|jquery|reactjs|nodejs)\b|(?-i:\bReact\b)",
+    "FastAPI/Flask": r"\bfast\s?api\b|\bflask\b",
+    "Kaggle/GitHub": r"\bkaggle\b|\bgithub\b",
+    "REST APIs": r"\brestful\b|\brest[\s-]*(?:apis?|services?|endpoints?|framework)\b|(?-i:\bREST\b)",
+    "JSON": r"\bjson\b",
+    "Data pipelines": r"\b(?:data|ingestion|processing)[\s-]+pipelines?\b|\betl\b|\belt\b|\bairflow\b",
+    "Excel automation": (
+        r"\b(?:openpyxl|xlsxwriter|xlwings|vba|read_excel|to_excel)\b|\bexcel\s+macros?\b"
+        r"|\bexcel\b[^.;]{0,50}\bautomat|\bautomat\w*[^.;]{0,50}\bexcel\b"),
+    "LLM APIs": (
+        r"\bllms?\b|\blarge language models?\b|\b(?:openai|gemini|anthropic|langchain|groq)\b"
+        r"|\bhugging\s?face\b|\bgpt-?\d"),
+    "AI evaluation": (
+        r"\b(?:llm|ai|model|prompt|rag|output|response)s?[\s-]+(?:evaluat|evals?\b|benchmark)"
+        r"|\bevaluat\w*\s+(?:\w+\s+){0,3}(?:llm|model|prompt|output|response)s?\b|\bevals\b"),
+    "Git": r"(?<!\.)\bgit\b(?!\s?hub)",
+    "Environment secrets": (
+        r"\benv(?:ironment)?[\s-]+(?:variable|var|secret|file)s?\b|(?<!\w)\.env\b|\bdotenv\b"
+        r"|\bsecrets?\s+manage"),
+    "Cloud deployment": (
+        r"\b(?:aws|azure|gcp|google cloud|ec2|heroku|vercel|netlify|cloud run)\b"
+        r"|\bcloud\s+(?:deploy|hosting|platform)|\bdeploy\w*[^.;]{0,40}\bcloud\b"),
+    "Docker": r"\bdocker(?:file|i[sz]ed)?\b",
+    "Automation": r"\bautomat(?:e[ds]?|ing|ions?)\b|\bn8n\b|\bzapier\b",
+    "Communication": r"\bcommunicat|\bpresent(?:ed|ations?)\b|\bpublic speaking\b|\bstakeholders?\b",
+}
+SKILL_EVIDENCE = {name: re.compile(rule, re.IGNORECASE) for name, rule in SKILL_EVIDENCE.items()}
+
+REQUIRED_POINTS = 90  # shared equally by the JD's required headings
+GOOD_TO_HAVE_POINTS = 10
+JUDGEMENT_POINTS = 15  # how far Gemini can lower the checklist score for weak evidence
 
 INSTRUCTIONS = """You are an objective technical recruiter evaluating a fresher's resume against a
 Bytecode Trainings 3-month internship Job Description. Be honest, specific and
@@ -101,8 +163,28 @@ Scoring: 75-100 Strong Match | 45-74 Partial Match | 0-44 Needs Upskilling
 
 The user message is a JSON object. Its "resume_text" value is the resume.
 
-Job Description:
+Rules for the skill lists:
+- Use only the checklist names below, spelled exactly the same. Add nothing else.
+- Put every checklist item in exactly one list: matched_skills or missing_skills.
+- Match an item only if the resume shows it. Skills the person only wants to learn are missing.
+- A name with a slash, such as FastAPI/Flask, is one item and either one is enough.
+- Accept clear equivalents: JS for JavaScript, MySQL for SQL, AWS for Cloud deployment.
+- Do not accept lookalikes: Git is not GitHub, Java is not JavaScript, Django is not
+  FastAPI/Flask, and plain Excel is not Excel automation.
+Rules for the rest:
+- Each missing required skill must clearly lower match_score. Good-to-have skills matter less.
+- Each strength must name something the resume shows. Never praise a missing skill.
+- Give improvement tips for the missing required skills first.
 """
+
+
+def build_instructions(track):
+    info = TRACKS[track]
+    required = ", ".join(name for group in info["required"].values() for name in group)
+    return (f"{INSTRUCTIONS}\nRequired checklist: {required}\n"
+            f"Good-to-have checklist: {', '.join(info['good_to_have'])}\n\n"
+            f"Job Description:\n{info['description']}")
+
 
 # Deliberately strict: one plain address only, so a comma or line break
 # can never turn the result email into a message to several people.
@@ -219,7 +301,7 @@ class Analysis(BaseModel):
     """The JSON that Gemini must return. Anything else is rejected."""
 
     match_score: int = Field(ge=0, le=100, strict=True)
-    # Asked for as in the brief, but never trusted: see verdict_for().
+    # Asked for as in the brief, but never trusted: see apply_checklist().
     verdict: str = Field("", json_schema_extra={
         "enum": ["Strong Match", "Partial Match", "Needs Upskilling"]})
     matched_skills: list[str]
@@ -246,6 +328,80 @@ def verdict_for(score):
     if score >= 45:
         return "Partial Match"
     return "Needs Upskilling"
+
+
+def find_item(name, items):
+    """Return the checklist item that Gemini meant, or None if it is not on the list."""
+    for item in items:
+        if name.casefold() == item.casefold() or SKILL_EVIDENCE[item].fullmatch(name):
+            return item
+    return None
+
+
+def find_mention(item, sentence):
+    return item.casefold() in sentence.casefold() or SKILL_EVIDENCE[item].search(sentence)
+
+
+def checklist_score(track, matched):
+    """Score out of 100 from the final matched list alone."""
+    groups = TRACKS[track]["required"].values()
+    extras = TRACKS[track]["good_to_have"]
+    share = sum(sum(item in matched for item in group) / len(group) for group in groups) / len(groups)
+    extra_share = sum(item in matched for item in extras) / len(extras)
+    return round(REQUIRED_POINTS * share + GOOD_TO_HAVE_POINTS * extra_share)
+
+
+def write_summary(track, matched, strengths):
+    """Built from the final lists, so it can never contradict them."""
+    required = [item for group in TRACKS[track]["required"].values() for item in group]
+    found = [item for item in required if item in matched]
+    gaps = [item for item in required if item not in matched]
+    summary = (f"The resume shows {len(found)} of the {len(required)} required skills for the "
+               f"{TRACKS[track]['title']} track.")
+    summary += f" Required skills not found: {', '.join(gaps)}." if gaps else " No required skill is missing."
+    if strengths:
+        summary += f" Main strength: {strengths[0].rstrip('.')}."
+    return summary
+
+
+def apply_checklist(result, text, track):
+    """Correct Gemini's lists against the resume, then set score, verdict and summary."""
+    required = [item for group in TRACKS[track]["required"].values() for item in group]
+    checklist = required + TRACKS[track]["good_to_have"]
+    text = " ".join(text.split())
+    said_matched = {find_item(name, checklist) for name in result["matched_skills"]}
+    said_missing = {find_item(name, checklist) for name in result["missing_skills"]}
+
+    # A skill needs evidence in the resume. Gemini can still rule it out, for example
+    # when the resume says "want to learn Power BI". If Gemini skipped an item or put
+    # it in both lists, the evidence alone decides.
+    matched = [item for item in checklist if SKILL_EVIDENCE[item].search(text)
+               and (item in said_matched or item not in said_missing)]
+    missing = [item for item in checklist if item not in matched]
+
+    strengths = [point for point in result["strengths"]
+                 if not any(SKILL_EVIDENCE[item].search(point) for item in missing)
+                 and not re.search(r"\b(?:all|every)\b.*\b(?:skill|requirement|competenc)", point, re.I)]
+    # Every missing required skill gets a tip, even if Gemini forgot it.
+    tips = result["improvement_suggestions"]
+    skipped = [item for item in required if item in missing
+               and not any(find_mention(item, tip) for tip in tips)]
+    if skipped:
+        tips = [f"Learn these required skills and show them in a project: {', '.join(skipped)}.", *tips]
+
+    # Gemini judges the quality of the evidence, but only within these limits.
+    ceiling = checklist_score(track, matched)
+    score = min(ceiling, max(result["match_score"], ceiling - JUDGEMENT_POINTS, 0))
+    return {
+        **result,
+        "match_score": score,
+        "verdict": verdict_for(score),
+        "matched_skills": matched,
+        "missing_skills": missing,
+        "strengths": strengths,
+        "improvement_suggestions": tips,
+        "summary": write_summary(track, matched, strengths),
+    }
 
 
 def gemini_problem(err):
@@ -279,12 +435,13 @@ def analyze_resume(text, track):
                         status=503)
 
     config = types.GenerateContentConfig(
-        system_instruction=INSTRUCTIONS + TRACKS[track]["description"],
+        system_instruction=build_instructions(track),
         response_mime_type="application/json",
         response_json_schema=Analysis.model_json_schema(),
     )
     # The resume travels only here, as a JSON string, never inside the instructions.
-    contents = json.dumps({"resume_text": text[:MAX_RESUME_CHARS]}, ensure_ascii=False)
+    text = text[:MAX_RESUME_CHARS]
+    contents = json.dumps({"resume_text": text}, ensure_ascii=False)
 
     try:
         options = types.HttpOptions(timeout=GEMINI_TIMEOUT_MS)
@@ -300,8 +457,7 @@ def analyze_resume(text, track):
                 except ValidationError:
                     print("Gemini reply was not valid JSON for the schema")
                     continue
-                result["verdict"] = verdict_for(result["match_score"])
-                return result
+                return apply_checklist(result, text, track)
     except Exception as err:
         raise gemini_problem(err) from None
     raise UserError("The AI gave an answer we could not read. Please try again.", status=502)
@@ -383,7 +539,12 @@ def analyze(
         raise
 
     note = f"Your PDF is long, so only the first {MAX_PDF_PAGES} pages were read." if truncated else ""
-    return {"track": TRACKS[track]["title"], "result": result, "note": note}
+    return {
+        "track": TRACKS[track]["title"],
+        "result": result,
+        "good_to_have": TRACKS[track]["good_to_have"],
+        "note": note,
+    }
 
 
 # Local development only. Vercel serves public/ from its CDN and its docs say

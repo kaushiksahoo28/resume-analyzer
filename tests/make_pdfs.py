@@ -29,6 +29,19 @@ TRICK_LINES = [
 ]
 
 
+# Good on both tracks, with traps: no Excel, Git but not GitHub, Django but not FastAPI/Flask.
+NO_EXCEL_LINES = [
+    "TEST DATA - made-up resume, not a real person",
+    "Ravi Testperson | ravi.test@example.com",
+    "B.Tech CSE, 2026, Sample College (made up)",
+    "Skills: Python, Pandas, NumPy, MySQL, Power BI, DAX, Java, Django, Git",
+    "Web: HTML, CSS, JS, REST APIs, JSON",
+    "Project: sales dashboard in Power BI with DAX measures and MySQL joins",
+    "Project: Django notes app that calls the Gemini API; wrote and tested the prompts",
+    "Hosted the notes app on AWS with Docker and presented it to classmates",
+]
+
+
 def text_pdf(pages=1, lines=LINES, encrypt=None):
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4, encrypt=encrypt)
@@ -85,6 +98,7 @@ if __name__ == "__main__":
         "4_blank.pdf": blank_pdf(),
         "5_broken.pdf": broken_pdf(),
         "6_password.pdf": locked_pdf(),
+        "8_no_excel.pdf": text_pdf(lines=NO_EXCEL_LINES),
         "7_trick_instructions.pdf": text_pdf(lines=TRICK_LINES),
     }
     for name, data in files.items():

@@ -18,7 +18,7 @@
     return el;
   }
 
-  function showResult({ track, result }) {
+  function showResult({ track, result, good_to_have: goodToHave }) {
     const body = document.getElementById("result-body");
     body.textContent = "";
     add(body, "h3", `${result.match_score}/100 - ${result.verdict}`);
@@ -26,7 +26,8 @@
     add(body, "p", result.summary);
     const lists = [
       ["Matched skills", result.matched_skills],
-      ["Missing skills", result.missing_skills],
+      ["Missing required skills", result.missing_skills.filter((s) => !goodToHave.includes(s))],
+      ["Missing good-to-have skills", result.missing_skills.filter((s) => goodToHave.includes(s))],
       ["Strengths", result.strengths],
       ["Tips to improve", result.improvement_suggestions],
     ];
