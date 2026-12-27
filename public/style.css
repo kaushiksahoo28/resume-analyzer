@@ -424,6 +424,29 @@ input[type="file"]::file-selector-button:hover {
   display: none;
 }
 
+/* Results */
+.results {
+  margin-top: 28px;
+}
+
+.results h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: var(--dark);
+}
+
+.results h3 {
+  margin: 14px 0 4px;
+  font-size: 14px;
+  color: var(--dark);
+}
+
+.results p,
+.results ul {
+  margin: 0;
+  font-size: 14px;
+}
+
 /* Footer */
 .footer {
   margin-top: 28px;

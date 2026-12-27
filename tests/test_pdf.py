@@ -32,7 +32,7 @@ def test_only_first_five_pages_are_read():
 def test_long_pdf_tells_the_user(client, form):
     response = post(client, form, make_pdfs.text_pdf(pages=7))
     assert response.status_code == 200
-    assert "first 5 pages" in response.json()["message"]
+    assert "first 5 pages" in response.json()["note"]
 
 
 def test_pdf_with_only_editing_restrictions_is_read():

@@ -1,6 +1,8 @@
+import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import dotenv
 import pytest
@@ -10,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # Tests must never read the real .env or use real keys.
 dotenv.load_dotenv = lambda *args, **kwargs: False
 for name in ("GEMINI_API_KEY", "GEMINI_MODEL", "GMAIL_USER", "GMAIL_APP_PASSWORD",
-             "SHEET_WEBHOOK_URL", "SHEET_SECRET", "ADMIN_KEY", "RATE_LIMIT_SECONDS", "VERCEL"):
+             "SHEET_WEBHOOK_URL", "SHEET_SECRET", "ADMIN_KEY", "RATE_LIMIT_SECONDS", "VERCEL",
+             "GOOGLE_API_KEY", "GOOGLE_GEMINI_BASE_URL"):
     os.environ.pop(name, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -33,3 +36,52 @@ def form():
         "track": "data-analytics",
         "consent": "on",
     }
+
+
+GOOD_REPLY = {
+    "match_score": 60,
+    "verdict": "Partial Match",
+    "matched_skills": ["Excel", "SQL"],
+    "missing_skills": ["Power BI"],
+    "strengths": ["Clear project work"],
+    "improvement_suggestions": ["Build one Power BI dashboard"],
+    "summary": "A fair start for this track.",
+}
+
+
+class FakeGemini:
+    """Stands in for genai.Client. Set `replies` to texts or exceptions."""
+
+    def __init__(self):
+        self.replies = [json.dumps(GOOD_REPLY)]
+        self.calls = []
+        self.models = self
+
+    def __call__(self, **kwargs):
+        self.client_args = kwargs
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def generate_content(self, **kwargs):
+        self.calls.append(kwargs)
+        # The last reply repeats, so a test can send several submissions.
+        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        if isinstance(reply, Exception):
+            raise reply
+        return SimpleNamespace(text=reply)
+
+
+@pytest.fixture(autouse=True)
+def gemini(monkeypatch):
+    """Every test uses a fake Gemini, a fake key and an empty submission history."""
+    fake = FakeGemini()
+    monkeypatch.setattr(app_module.genai, "Client", fake)
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
+    app_module.recent_emails.clear()
+    app_module.recent_ips.clear()
+    return fake

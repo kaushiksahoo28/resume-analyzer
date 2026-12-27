@@ -96,7 +96,8 @@ def test_consent_wording_is_exact_and_unticked():
 
 
 def test_page_has_tracks_notices_and_contact():
-    for key, title in app_module.TRACKS.items():
+    for key, track in app_module.TRACKS.items():
+        title = track["title"]
         assert f'<option value="{key}">{title}</option>' in PAGE
     # The notices must come before the upload field.
     notice = PAGE[:PAGE.index('type="file"')]

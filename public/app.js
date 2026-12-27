@@ -2,11 +2,41 @@
   const MAX_PDF_BYTES = 4 * 1024 * 1024;
   const form = document.getElementById("form");
   const statusEl = document.getElementById("status");
+  const resultsEl = document.getElementById("results");
   const button = form.querySelector("button");
 
   function setStatus(message, isError) {
     statusEl.textContent = message;
     statusEl.classList.toggle("error", Boolean(isError));
+  }
+
+  // Text only: AI output is never inserted as HTML.
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  }
+
+  function showResult({ track, result }) {
+    const body = document.getElementById("result-body");
+    body.textContent = "";
+    add(body, "h3", `${result.match_score}/100 - ${result.verdict}`);
+    add(body, "p", track);
+    add(body, "p", result.summary);
+    const lists = [
+      ["Matched skills", result.matched_skills],
+      ["Missing skills", result.missing_skills],
+      ["Strengths", result.strengths],
+      ["Tips to improve", result.improvement_suggestions],
+    ];
+    for (const [title, items] of lists) {
+      add(body, "h3", title);
+      const list = add(body, "ul", "");
+      for (const item of items.length ? items : ["None found"]) add(list, "li", item);
+    }
+    resultsEl.hidden = false;
+    resultsEl.scrollIntoView({ block: "start" });
   }
 
   // Returns a message if the file cannot be used, or "" if it is fine.
@@ -36,7 +66,8 @@
         setStatus(problem, true);
         return;
       }
-      setStatus("Reading your resume...");
+      resultsEl.hidden = true;
+      setStatus("Analyzing your resume. This can take up to a minute...");
       const response = await fetch("/analyze", { method: "POST", body: new FormData(form) });
       const reply = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -45,7 +76,8 @@
         if (field) field.focus();
         return;
       }
-      setStatus(reply.message);
+      setStatus(["Analysis complete.", reply.note].filter(Boolean).join(" "));
+      showResult(reply);
     } catch (err) {
       console.error(err);
       setStatus("Could not reach the server. Check your connection and try again.", true);
