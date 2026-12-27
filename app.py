@@ -33,6 +33,10 @@ PASSOUT_YEARS = {"2025", "2026", "2027", "0"}  # 0 means Other
 MAX_RESUME_CHARS = 30_000
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_TIMEOUT_MS = 40_000
+# Worst case: 1 try + 2 of these retries + 1 retry for bad JSON = 4 calls of 40 s plus the
+# waits, about 164 s. That stays well inside Vercel's 300 s function limit.
+SERVER_ERROR_WAITS = (1, 3)  # seconds before each retry of a temporary server error
+TEMPORARY_ERRORS = {500, 502, 503}
 DEFAULT_WAIT_SECONDS = 300
 MAX_SUBMISSIONS_PER_IP = 20  # per wait period; roomy because classrooms share one address
 
@@ -426,6 +430,23 @@ def gemini_problem(err):
                      status=503)
 
 
+def call_gemini(client, contents, config, waits):
+    """Return Gemini's reply text. Only temporary server errors are retried."""
+    while True:
+        try:
+            response = client.models.generate_content(
+                model=os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_MODEL,
+                contents=contents,
+                config=config,
+            )
+            return response.text or ""
+        except errors.APIError as err:
+            if err.code not in TEMPORARY_ERRORS or not waits:
+                raise
+            print("Gemini busy, retrying:", err.code)
+            time.sleep(waits.pop(0))
+
+
 def analyze_resume(text, track):
     """Ask Gemini to compare the resume with the track's JD. Return a checked result."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -446,14 +467,11 @@ def analyze_resume(text, track):
     try:
         options = types.HttpOptions(timeout=GEMINI_TIMEOUT_MS)
         with genai.Client(api_key=api_key, http_options=options) as client:
+            waits = list(SERVER_ERROR_WAITS)  # shared, so a bad-JSON retry adds no extra waits
             for _attempt in range(2):
-                response = client.models.generate_content(
-                    model=os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_MODEL,
-                    contents=contents,
-                    config=config,
-                )
+                reply = call_gemini(client, contents, config, waits)
                 try:
-                    result = Analysis.model_validate_json(response.text or "").model_dump()
+                    result = Analysis.model_validate_json(reply).model_dump()
                 except ValidationError:
                     print("Gemini reply was not valid JSON for the schema")
                     continue

@@ -55,6 +55,7 @@ class FakeGemini:
     def __init__(self):
         self.replies = [json.dumps(GOOD_REPLY)]
         self.calls = []
+        self.waits = []
         self.models = self
 
     def __call__(self, **kwargs):
@@ -81,6 +82,7 @@ def gemini(monkeypatch):
     """Every test uses a fake Gemini, a fake key and an empty submission history."""
     fake = FakeGemini()
     monkeypatch.setattr(app_module.genai, "Client", fake)
+    monkeypatch.setattr(app_module.time, "sleep", fake.waits.append)
     monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
     app_module.recent_emails.clear()
     app_module.recent_ips.clear()

@@ -61,6 +61,7 @@
     event.preventDefault();
     if (button.disabled) return;
     button.disabled = true;
+    let stillWorking;
     try {
       const problem = await checkFile(form.elements.resume.files[0]);
       if (problem) {
@@ -69,8 +70,12 @@
       }
       resultsEl.hidden = true;
       setStatus("Analyzing your resume. This can take up to a minute...");
+      stillWorking = setTimeout(() => {
+        setStatus("Still working. The AI service is slower than usual, so please keep this page open...");
+      }, 8000);
       const response = await fetch("/analyze", { method: "POST", body: new FormData(form) });
       const reply = await response.json().catch(() => ({}));
+      clearTimeout(stillWorking);
       if (!response.ok) {
         setStatus(reply.error || "Something went wrong. Please try again.", true);
         const field = reply.field && form.elements[reply.field];
@@ -83,6 +88,7 @@
       console.error(err);
       setStatus("Could not reach the server. Check your connection and try again.", true);
     } finally {
+      clearTimeout(stillWorking);
       button.disabled = false;
     }
   });

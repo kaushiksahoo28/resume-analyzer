@@ -131,7 +131,6 @@ def test_lists_are_cleaned():
     (api_error(404), 503, "not set up"),
     (api_error(429), 503, "busy"),
     (api_error(504), 504, "too long"),
-    (errors.ServerError(503, {"error": {"message": "secret detail"}}), 503, "unavailable"),
     (RuntimeError("secret detail"), 503, "unavailable"),
 ])
 def test_gemini_errors_are_friendly_and_not_retried(client, form, gemini, error, status, words):
@@ -141,6 +140,44 @@ def test_gemini_errors_are_friendly_and_not_retried(client, form, gemini, error,
     assert words in response.json()["error"]
     assert "secret detail" not in response.text
     assert len(gemini.calls) == 1
+    assert gemini.waits == []
+
+
+def server_error(code=503):
+    return errors.ServerError(code, {"error": {"code": code, "message": "secret detail"}})
+
+
+@pytest.mark.parametrize("code", [500, 502, 503])
+@pytest.mark.parametrize("failures", [1, 2])
+def test_temporary_server_error_is_retried(client, form, gemini, code, failures):
+    gemini.replies = [server_error(code)] * failures + [reply()]
+    assert post(client, form).status_code == 200
+    assert len(gemini.calls) == failures + 1
+    assert gemini.waits == [1, 3][:failures]
+
+
+def test_third_server_error_gives_the_friendly_message(client, form, gemini):
+    gemini.replies = [server_error()]
+    response = post(client, form)
+    assert response.status_code == 503
+    assert "unavailable" in response.json()["error"]
+    assert "secret detail" not in response.text
+    assert len(gemini.calls) == 3
+    assert gemini.waits == [1, 3]
+
+
+def test_rate_limit_after_a_server_error_is_not_retried(client, form, gemini):
+    gemini.replies = [server_error(), api_error(429)]
+    assert "busy" in post(client, form).json()["error"]
+    assert len(gemini.calls) == 2
+
+
+def test_both_kinds_of_retry_stay_within_the_time_limit(client, form, gemini):
+    gemini.replies = [server_error(), "not json", server_error(), "not json", reply()]
+    assert post(client, form).status_code == 502
+    assert len(gemini.calls) == 4
+    longest = len(gemini.calls) * app_module.GEMINI_TIMEOUT_MS / 1000 + sum(gemini.waits)
+    assert longest < 200  # Vercel stops a function at 300 seconds
 
 
 def test_missing_key_is_friendly(client, form, gemini, monkeypatch):
