@@ -19,6 +19,7 @@ for name in ("GEMINI_API_KEY", "GEMINI_MODEL", "GMAIL_USER", "GMAIL_APP_PASSWORD
 from fastapi.testclient import TestClient  # noqa: E402
 
 import app as app_module  # noqa: E402
+import mailer  # noqa: E402
 
 
 @pytest.fixture
@@ -86,4 +87,45 @@ def gemini(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
     app_module.recent_emails.clear()
     app_module.recent_ips.clear()
+    return fake
+
+
+class FakeGmail:
+    """Stands in for smtplib.SMTP_SSL, so no test can send a real email."""
+
+    def __init__(self):
+        self.sent = []
+        self.logins = []
+        self.connections = []
+        self.connect_error = self.login_error = self.send_error = None
+
+    def __call__(self, *args, **kwargs):
+        self.connections.append((args, kwargs))
+        if self.connect_error:
+            raise self.connect_error
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def login(self, user, password):
+        self.logins.append((user, password))
+        if self.login_error:
+            raise self.login_error
+
+    def send_message(self, msg):
+        if self.send_error:
+            raise self.send_error
+        self.sent.append(msg)
+
+
+@pytest.fixture(autouse=True)
+def gmail(monkeypatch):
+    fake = FakeGmail()
+    monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", fake)
+    monkeypatch.setenv("GMAIL_USER", "project@example.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
     return fake

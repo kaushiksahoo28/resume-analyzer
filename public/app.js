@@ -82,7 +82,10 @@
         if (field) field.focus();
         return;
       }
-      setStatus(["Analysis complete.", reply.note].filter(Boolean).join(" "));
+      const emailNote = reply.email_sent === "Yes"
+        ? "The result was emailed to you. Check your Spam folder if you do not see it."
+        : "We could not send the email, but your full result is shown below.";
+      setStatus(["Analysis complete.", emailNote, reply.note].filter(Boolean).join(" "));
       showResult(reply);
     } catch (err) {
       console.error(err);

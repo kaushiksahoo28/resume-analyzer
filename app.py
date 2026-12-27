@@ -19,6 +19,8 @@ from google.genai import errors, types
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from mailer import send_report
+
 load_dotenv()
 
 # These libraries can write resume text or request details to debug logs.
@@ -534,6 +536,18 @@ def release_submission(email):
         recent_emails.pop(email, None)
 
 
+def email_result(applicant, result):
+    """Try to email the result. Return "Yes" or "No", and never raise."""
+    try:
+        send_report(applicant["email"], applicant["full_name"],
+                    TRACKS[applicant["track"]]["title"], result)
+        return "Yes"
+    except Exception as err:
+        # Only the type: mail errors can contain the address.
+        print("Email failed:", type(err).__name__)
+        return "No"
+
+
 @app.post("/analyze")
 def analyze(
     request: Request,
@@ -555,12 +569,14 @@ def analyze(
     except Exception:
         release_submission(applicant["email"])
         raise
+    email_sent = email_result(applicant, result)
 
     note = f"Your PDF is long, so only the first {MAX_PDF_PAGES} pages were read." if truncated else ""
     return {
         "track": TRACKS[track]["title"],
         "result": result,
         "good_to_have": TRACKS[track]["good_to_have"],
+        "email_sent": email_sent,
         "note": note,
     }
 
