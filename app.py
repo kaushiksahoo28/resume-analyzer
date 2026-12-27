@@ -1,18 +1,23 @@
 """AI Resume & JD Match Analyzer: FastAPI backend."""
+import io
 import os
 import re
 from pathlib import Path
 
+import pdfplumber
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pdfminer.pdfdocument import PDFPasswordIncorrect
 
 load_dotenv()
 
 PUBLIC_DIR = Path(__file__).parent / "public"
 MAX_PDF_BYTES = 4 * 1024 * 1024
+MAX_PDF_PAGES = 5
+MIN_TEXT_CHARS = 50  # fewer means a scan or a blank page, even with a footer
 PASSOUT_YEARS = {"2025", "2026", "2027", "0"}  # 0 means Other
 TRACKS = {
     "data-analytics": "Data Analytics with AI Full Stack Intern",
@@ -97,6 +102,38 @@ def read_upload(resume):
     return data
 
 
+def extract_text(data):
+    """Return (text, truncated) from the first pages of a PDF."""
+    try:
+        # Ask for one page more than we read, to know if the file was longer.
+        wanted = list(range(1, MAX_PDF_PAGES + 2))
+        with pdfplumber.open(io.BytesIO(data), pages=wanted, raise_unicode_errors=False) as pdf:
+            if not pdf.pages:
+                raise ValueError("no pages")
+            truncated = len(pdf.pages) > MAX_PDF_PAGES
+            pages = pdf.pages[:MAX_PDF_PAGES]
+            text = "\n".join(page.extract_text() or "" for page in pages)
+            has_images = any(page.images for page in pages)
+    except Exception as err:  # the PDF libraries raise many types for bad files
+        # pdfplumber wraps the original error, so look inside it too.
+        if any(isinstance(e, PDFPasswordIncorrect) for e in (err, *err.args)):
+            raise UserError("This PDF is password-protected. Please remove the password and "
+                            "upload it again.", "resume") from None
+        raise UserError("We could not open this PDF. It may be damaged. Please export it "
+                        "again and retry.", "resume") from None
+
+    # "(cid:12)" is what the library returns for letters it cannot decode.
+    text = re.sub(r"\(cid:\d+\)", "", text).replace("\x00", "").strip()
+    if len("".join(text.split())) < MIN_TEXT_CHARS:
+        if has_images:
+            raise UserError("This looks like a scanned or image PDF, so we cannot read its text. "
+                            "Please upload a text-based PDF, such as one exported from Word or "
+                            "Google Docs.", "resume")
+        raise UserError("We could not find readable text in this PDF. It may be blank. Please "
+                        "upload a text-based PDF resume.", "resume")
+    return text, truncated
+
+
 @app.post("/analyze")
 def analyze(
     full_name: str = Form(""),
@@ -109,8 +146,11 @@ def analyze(
     resume: UploadFile | None = File(None),
 ):
     validate_form(full_name, email, phone, passout_year, track, consent, intern)
-    read_upload(resume)
-    return {"message": "All checks passed. Resume analysis is added in the next steps."}
+    text, truncated = extract_text(read_upload(resume))
+    message = f"Resume read: {len(text)} characters found. AI analysis is added in the next step."
+    if truncated:
+        message += f" Your PDF is long, so only the first {MAX_PDF_PAGES} pages were read."
+    return {"message": message}
 
 
 # Local development only. Vercel serves public/ from its CDN and its docs say

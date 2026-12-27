@@ -16,3 +16,6 @@ __pycache__/
 .pytest_cache/
 .vercel/
 .claude/
+
+# PDFs written by tests/make_pdfs.py
+test_pdfs/

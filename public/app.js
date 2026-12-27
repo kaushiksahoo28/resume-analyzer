@@ -36,7 +36,7 @@
         setStatus(problem, true);
         return;
       }
-      setStatus("Checking your details...");
+      setStatus("Reading your resume...");
       const response = await fetch("/analyze", { method: "POST", body: new FormData(form) });
       const reply = await response.json().catch(() => ({}));
       if (!response.ok) {

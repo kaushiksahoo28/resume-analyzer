@@ -1,11 +1,12 @@
 import re
 from pathlib import Path
 
+import make_pdfs
 import pytest
 
 import app as app_module
 
-PDF = b"%PDF-1.4\n% made-up test file\n"
+PDF = make_pdfs.text_pdf()
 CONSENT = ("I agree that my details and resume are stored, processed by Google Gemini, "
            "and my result is emailed to me.")
 PAGE = (Path(app_module.__file__).parent / "public" / "index.html").read_text(encoding="utf-8")
