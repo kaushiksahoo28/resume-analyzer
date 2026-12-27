@@ -39,7 +39,7 @@ def test_email_has_everything_in_the_brief(client, form, gmail):
     result = response["result"]
     [msg] = gmail.sent
     assert msg["To"] == ADDRESS
-    assert msg["From"] == "project@example.com"
+    assert msg["From"] == "Resume Match Analyzer <project@example.com>"
     assert msg["Subject"] == f"Your resume match report: {result['match_score']}/100"
     body = body_of(msg)
     assert "Hi Ravi Testperson," in body

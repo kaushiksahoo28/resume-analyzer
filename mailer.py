@@ -3,6 +3,9 @@ import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import formataddr
+
+SENDER_NAME = "Resume Match Analyzer"
 
 
 def one_line(value):
@@ -17,7 +20,7 @@ def comma_list(items):
 def build_report(to_email, name, track, result):
     msg = EmailMessage()
     msg["Subject"] = f"Your resume match report: {result['match_score']}/100"
-    msg["From"] = os.environ["GMAIL_USER"]
+    msg["From"] = formataddr((SENDER_NAME, os.environ["GMAIL_USER"]))
     msg["To"] = to_email
 
     tips = [one_line(tip) for tip in result["improvement_suggestions"]]
