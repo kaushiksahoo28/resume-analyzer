@@ -7,8 +7,7 @@ saves it to a Google Sheet.
 **This is a learning and screening tool. It does not promise a job or internship.** Use made-up
 sample resumes only: on Gemini's free tier, Google may use what you submit to improve its products.
 
-- **Live URL:** _add after deployment_
-- **Screenshots or demo video:** _add the form, result, received email and opened Excel file_
+**Live app:** https://resume-analyzer-sigma-two.vercel.app/
 
 ## Features
 
@@ -21,6 +20,68 @@ sample resumes only: on Gemini's free tier, Google may use what you submit to im
 - Result email, and one Google Sheet row for each successful analysis
 - Admin page that downloads `applicants.xlsx`, with a Summary sheet that uses formulas
 - A limit on repeat submissions
+
+## Screenshots
+
+Grey boxes hide personal details.
+
+**Strong Match result**
+
+<img src="screenshots/01-result-strong.png" alt="Result page showing a score of 90 out of 100, a green Strong Match badge and 14 matched skills" width="480">
+
+**Partial Match result**
+
+<img src="screenshots/02-result-partial.png" alt="Result page showing a score of 74 out of 100, an orange Partial Match badge, and Excel as the missing required skill" width="480">
+
+**Needs Upskilling result**
+
+<img src="screenshots/03-result-needs-upskilling.png" alt="Result page showing a score of 10 out of 100, a red Needs Upskilling badge and the required skills not found" width="480">
+
+**Result on a phone**
+
+<img src="screenshots/06-phone-result.png" alt="Phone view of a result with a score of 64 out of 100 and an orange Partial Match badge" width="300">
+
+**Result email**
+
+<img src="screenshots/08-result-email.png" alt="Email with the track, a score of 62 out of 100, matched and missing skills, and next steps; the name is hidden" width="300">
+
+**Downloaded Excel file, Submissions sheet**
+
+<img src="screenshots/10-excel-submissions.png" alt="Excel Submissions sheet with column headings and one test row; the email and phone are hidden" width="800">
+
+**Downloaded Excel file, Summary sheet**
+
+<img src="screenshots/11-excel-summary.png" alt="Excel Summary sheet with total submissions, average match score, and counts for each verdict and track" width="480">
+
+### More screenshots
+
+**Form on a phone**
+
+<img src="screenshots/04-phone-form.png" alt="Phone view of the top of the form, with full name, email and phone fields" width="300">
+
+**Notices and consent on a phone**
+
+<img src="screenshots/05-phone-consent.png" alt="Phone view of the notices before upload, the PDF picker, the consent boxes and the Analyze button" width="300">
+
+**Skill chips on a phone**
+
+<img src="screenshots/07-phone-skills.png" alt="Phone view of matched skills, missing required skills, missing good-to-have skills and strengths" width="300">
+
+**Saved rows in the Google Sheet**
+
+<img src="screenshots/09-google-sheet.png" alt="Google Sheet with eight saved rows; personal details are hidden" width="800">
+
+**Admin page with a wrong key**
+
+<img src="screenshots/12-admin-wrong-key.png" alt="Admin download page showing the message: That admin key is not correct" width="480">
+
+**Message for a scanned PDF**
+
+<img src="screenshots/13-scanned-pdf-message.png" alt="Form showing a message that a scanned or image PDF cannot be read" width="480">
+
+**Message for a repeat submission**
+
+<img src="screenshots/14-repeat-limit.png" alt="Form showing a message that this email was used a moment ago and to try again in about 113 seconds" width="480">
 
 ## How it works
 
@@ -39,6 +100,7 @@ Admin page -> FastAPI backend -> Google Sheet -> applicants.xlsx
 | `public/` | The candidate page and the admin page |
 | `samples/` | Three made-up resumes, and the script that builds them and the sample workbook |
 | `sample_applicants.xlsx` | Three rows, all labelled as test data |
+| `screenshots/` | Images used in this README |
 | `tests/` | Automated tests |
 
 **Scoring.** The four required headings in the job description share 90 points, and the
