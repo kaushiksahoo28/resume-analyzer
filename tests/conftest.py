@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import app as app_module  # noqa: E402
 import mailer  # noqa: E402
+import storage  # noqa: E402
 
 
 @pytest.fixture
@@ -128,4 +129,43 @@ def gmail(monkeypatch):
     monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", fake)
     monkeypatch.setenv("GMAIL_USER", "project@example.com")
     monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
+    return fake
+
+
+class FakeSheet:
+    """Stands in for requests.post, so no test can touch a real Google Sheet."""
+
+    def __init__(self):
+        self.rows = [list(storage.COLUMNS)]
+        self.calls = []
+        self.list_error = self.append_error = None  # an exception, or a reply to return
+
+    def __call__(self, url, json, timeout):
+        self.calls.append({"url": url, "timeout": timeout, **json})
+        error = self.list_error if json["action"] == "list" else self.append_error
+        if isinstance(error, Exception):
+            raise error
+        if error is not None:
+            return error
+        if json["action"] == "list":
+            return sheet_reply({"ok": True, "rows": [list(row) for row in self.rows]})
+        self.rows.append(list(json["row"]))
+        return sheet_reply({"ok": True})
+
+
+def sheet_reply(data, status=200):
+    reply = storage.requests.Response()
+    reply.status_code = status
+    reply.url = "https://sheet.example.com/private-id"
+    reply._content = (data if isinstance(data, str) else json.dumps(data)).encode()
+    return reply
+
+
+@pytest.fixture(autouse=True)
+def sheet(monkeypatch):
+    fake = FakeSheet()
+    monkeypatch.setattr(storage.requests, "post", fake)
+    monkeypatch.setenv("SHEET_WEBHOOK_URL", "https://sheet.example.com/private-id")
+    monkeypatch.setenv("SHEET_SECRET", "fake-sheet-secret")
+    monkeypatch.setenv("ADMIN_KEY", "fake-admin-key")
     return fake

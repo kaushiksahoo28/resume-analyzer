@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin - Resume Match Analyzer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page-bg" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="hero">
+      <h1>Admin download</h1>
+      <p id="intro">Download every saved submission as an Excel file.</p>
+    </header>
+
+    <!-- The key field has no name, so the browser can never put it in the page address. -->
+    <form id="admin-form" class="card" method="post">
+      <label class="field">
+        <span class="field-label">Admin key</span>
+        <input id="admin-key" type="password" required autocomplete="off" spellcheck="false">
+      </label>
+      <button type="submit" class="btn-primary">Download Excel</button>
+      <p id="status" role="status"></p>
+    </form>
+
+    <footer class="footer">The file contains personal details. Store it safely and delete it when you no longer need it.</footer>
+  </main>
+
+  <script src="admin.js"></script>
+</body>
+</html>

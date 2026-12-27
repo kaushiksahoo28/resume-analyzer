@@ -4,13 +4,14 @@ import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
 from pathlib import Path
 
 import pdfplumber
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,12 +20,14 @@ from google.genai import errors, types
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+import storage
 from mailer import send_report
 
 load_dotenv()
 
 # These libraries can write resume text or request details to debug logs.
-for _name in ("pdfminer", "pdfplumber", "google_genai", "httpx", "httpcore", "httpx2", "httpcore2"):
+for _name in ("pdfminer", "pdfplumber", "google_genai", "httpx", "httpcore", "httpx2", "httpcore2",
+              "urllib3"):
     logging.getLogger(_name).setLevel(logging.ERROR)
 
 PUBLIC_DIR = Path(__file__).parent / "public"
@@ -39,6 +42,8 @@ GEMINI_TIMEOUT_MS = 40_000
 # waits, about 164 s. That stays well inside Vercel's 300 s function limit.
 SERVER_ERROR_WAITS = (1, 3)  # seconds before each retry of a temporary server error
 TEMPORARY_ERRORS = {500, 502, 503}
+SHEET_CHECK_SECONDS = 5
+SHEET_SAVE_SECONDS = 20
 DEFAULT_WAIT_SECONDS = 300
 MAX_SUBMISSIONS_PER_IP = 20  # per wait period; roomy because classrooms share one address
 
@@ -505,6 +510,13 @@ def client_ip(request):
     return request.client.host if request.client else "unknown"
 
 
+def too_soon(seconds_left):
+    left = max(1, round(seconds_left))
+    delay = f"{left} seconds" if left < 120 else f"{round(left / 60)} minutes"
+    return UserError(f"This email was used a moment ago. Please try again in about {delay}.",
+                     "email", 429)
+
+
 def reserve_submission(email, ip):
     """Record this submission, or raise UserError if it comes too soon."""
     wait, now = wait_seconds(), time.monotonic()
@@ -519,10 +531,7 @@ def reserve_submission(email, ip):
                 del recent_ips[key]
 
         if email in recent_emails:
-            left = max(1, round(wait - (now - recent_emails[email])))
-            delay = f"{left} seconds" if left < 120 else f"{round(left / 60)} minutes"
-            raise UserError(f"This email was used a moment ago. Please try again in about {delay}.",
-                            "email", 429)
+            raise too_soon(wait - (now - recent_emails[email]))
         if len(recent_ips.get(ip, [])) >= MAX_SUBMISSIONS_PER_IP:
             raise UserError("Too many submissions from your network. Please try again later.",
                             status=429)
@@ -534,6 +543,37 @@ def release_submission(email):
     """Let the candidate retry at once when the analysis failed. The IP count stays."""
     with recent_lock:
         recent_emails.pop(email, None)
+
+
+def check_sheet_history(email):
+    """Refuse an email saved to the Sheet too recently.
+
+    This covers what the in-memory limit cannot see: other Vercel instances and restarts.
+    If the Sheet is slow or unavailable, the in-memory limit is enough.
+    """
+    wait = wait_seconds()
+    if not wait:
+        return
+    try:
+        age = storage.run_within(SHEET_CHECK_SECONDS, storage.seconds_since_last, email)
+    except Exception as err:
+        print("Sheet check skipped:", type(err).__name__)
+        return
+    if age is not None and age < wait:
+        raise too_soon(wait - age)
+
+
+def save_result(row):
+    """Try to save the row. Return "Yes", "No" or "Unsure", and never raise."""
+    try:
+        storage.run_within(SHEET_SAVE_SECONDS, storage.save_row, row)
+        return "Yes"
+    except Exception as err:
+        # Only the type: request errors can contain the webhook URL.
+        print("Sheet save failed:", type(err).__name__)
+        # After a timeout, Google may still have added the row.
+        timed_out = isinstance(err, (TimeoutError, storage.requests.Timeout))
+        return "Unsure" if timed_out else "No"
 
 
 def email_result(applicant, result):
@@ -565,11 +605,14 @@ def analyze(
 
     reserve_submission(applicant["email"], client_ip(request))
     try:
+        check_sheet_history(applicant["email"])
         result = analyze_resume(text, track)
     except Exception:
         release_submission(applicant["email"])
         raise
     email_sent = email_result(applicant, result)
+    saved = save_result(storage.build_row(
+        applicant, TRACKS[track]["title"], result, resume.filename, email_sent))
 
     note = f"Your PDF is long, so only the first {MAX_PDF_PAGES} pages were read." if truncated else ""
     return {
@@ -577,8 +620,32 @@ def analyze(
         "result": result,
         "good_to_have": TRACKS[track]["good_to_have"],
         "email_sent": email_sent,
+        "saved": saved,
         "note": note,
     }
+
+
+@app.get("/export-excel")
+def export_excel(x_admin_key: str = Header("")):
+    """Admin only. The key is accepted in the X-Admin-Key header and nowhere else."""
+    key = os.environ.get("ADMIN_KEY", "").strip()
+    if not x_admin_key:
+        raise UserError("Admin key required. Please enter the admin key.", status=401)
+    if not key or not secrets.compare_digest(x_admin_key.encode(), key.encode()):
+        raise UserError("That admin key is not correct.", status=401)
+    try:
+        rows = storage.list_rows()
+        data = storage.build_workbook(rows, [info["title"] for info in TRACKS.values()])
+    except Exception as err:
+        print("Excel export failed:", type(err).__name__)
+        raise UserError("Could not read the Google Sheet. Please check its settings and try again.",
+                        status=502) from None
+    return Response(
+        data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="applicants.xlsx"',
+                 "Cache-Control": "no-store"},
+    )
 
 
 # Local development only. Vercel serves public/ from its CDN and its docs say

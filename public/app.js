@@ -85,7 +85,11 @@
       const emailNote = reply.email_sent === "Yes"
         ? "The result was emailed to you. Check your Spam folder if you do not see it."
         : "We could not send the email, but your full result is shown below.";
-      setStatus(["Analysis complete.", emailNote, reply.note].filter(Boolean).join(" "));
+      const saveNotes = {
+        No: "This result was not saved to our records.",
+        Unsure: "Saving took too long, so this result may not have been saved.",
+      };
+      setStatus(["Analysis complete.", emailNote, saveNotes[reply.saved], reply.note].filter(Boolean).join(" "));
       showResult(reply);
     } catch (err) {
       console.error(err);
